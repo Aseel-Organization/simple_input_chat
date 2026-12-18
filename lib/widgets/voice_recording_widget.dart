@@ -35,6 +35,7 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget> {
   final AudioPlayer _audioPlayer = AudioPlayer();
   StreamSubscription<Duration>? _durationSubscription;
   StreamSubscription<Duration>? _playbackSubscription;
+  StreamSubscription<List<double>>? _waveformSubscription;
   Duration _recordingDuration = Duration.zero;
   List<double> _waveformData = [];
   String? _recordingPath;
@@ -50,6 +51,7 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget> {
   void dispose() {
     _durationSubscription?.cancel();
     _playbackSubscription?.cancel();
+    _waveformSubscription?.cancel();
     _audioPlayer.dispose();
     super.dispose();
   }
@@ -62,6 +64,7 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget> {
     final success = await _audioService.startRecording();
     if (success) {
       _durationSubscription = _audioService.durationStream?.listen((duration) {
+        if (!mounted) return;
         setState(() {
           _recordingDuration = duration;
         });
@@ -72,7 +75,11 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget> {
         }
       });
 
-      _audioService.waveformStream?.listen((waveform) {
+      // Kept in a subscription and cancelled in dispose: the waveform stream
+      // ticks several times a second, so leaving the chat while recording
+      // produced a setState-after-dispose crash on every tick.
+      _waveformSubscription = _audioService.waveformStream?.listen((waveform) {
+        if (!mounted) return;
         if (!_audioService.isPaused) {
           setState(() {
             _waveformData = waveform;
@@ -287,6 +294,7 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget> {
 
   void _handleStopRecording() async {
     _recordingPath = await _audioService.stopRecording();
+    if (!mounted) return;
     setState(() {});
   }
 
